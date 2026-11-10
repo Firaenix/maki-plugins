@@ -14,3 +14,9 @@ agent = true
 session_read = true
 session_write = true
 session_settings = true
+# Answering a `question` form is an Input action. `question.form` carries no
+# price, so a layer from another plugin pays it in full (LayerCost::TOTAL) and
+# a manifest that never asked for Input cannot hold it — the hub's option
+# pickers then silently no-op. Allow/Deny still worked because
+# `answer_permission` runs with Authority::Unbounded, which excludes Input.
+input = true
