@@ -20,6 +20,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 
 | Entry | Surface | What it does |
 | --- | --- | --- |
+| `plugin/advisor.lua` | `/advisor`, `advisor` tool | Client-side version of Claude's advisor tool: the agent calls a parameterless `advisor`, the plugin forwards the whole transcript to a stronger tool-less model and returns its plan, correction or stop signal. See [Advisor](#advisor). |
 | `plugin/automode.lua` | `/automode` | Reviewer models answer the permission prompt for calls that would otherwise prompt, as a layer on maki's `permission.prompt` slot. The plugin owns the security prompt, the timeout and the per-turn deny budget, and asks each model through a tool-less `maki.agent.session`. Toggle, status, model chain, and a verdict log showing the exact request each reviewer saw. |
 | `plugin/context.lua` | `/context` | Context-window usage panel: window and pricing from `maki.model.info`, with a `/v1/models` discovery fallback on older binaries. |
 | `plugin/goal.lua` | `/goal`, `goal_complete` tool | Keeps the agent working across turns until the goal is met, the budget or round cap is hit, or you intervene. Stops the `question` tool through its `tool.question.input` slot while a goal runs. |
@@ -30,6 +31,10 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `plugin/skills.lua` | `/skills` | Lists every skill the bundled `skill` tool would discover, without asking the model. |
 | `plugin/tool-alias.lua` | tool hook | Strips CLIProxyAPI's MCP alias decoration from tool names inside string payloads (`code_execution.code`, `batch.tool_calls[].tool`). |
 | `plugin/websearch.lua` | `websearch` tool | Replaces maki's builtin Exa-backed websearch with a self-hosted [SearXNG](https://docs.searxng.org/) instance (port of [g4bwy/maki-plugins](https://github.com/g4bwy/maki-plugins/tree/master/websearch)). Inert unless `SEARXNG_URL` is exported; send `SEARXNG_KEY` too when the URL points at an auth-guarded vhost (Caddy answers 401 without it). Where the plugin is active, instance errors fall through to the builtin's Exa MCP path, transparently. The host's init.lua must also set `plugins.websearch = { enabled = false }` and allowlist the instance in `net.allowed_private_hosts`. |
+| `lua/advisor_core.lua` | module | Limits, the advisor >= main pairing table, token budgets and `/advisor` parsing (pure, unit-tested). |
+| `lua/advisor_transcript.lua` | module | Transcript rendering and what each call sends: delta, resync or fresh (pure, unit-tested). |
+| `lua/advisor_prompts.lua` | module | Hints per main model, the advisor's system prompt and request text. |
+| `lua/advisor_session.lua` | module | Advisor sessions per chat and subagent, accounting, budget, status. |
 | `lua/input_popup.lua` | module | Trigger-character completion popup over `maki.ui.input`: placement, keys, local filtering. Used by `pr_mention`. |
 | `lua/model_select.lua` | module | Shared model catalog + picker used by `automode` and `context`. |
 | `lua/plugins_core.lua` | module | Plugin list for `/plugins` and the hub: API or fallback collection, `maki.log` parsing, picker rows (pure, unit-tested). |
@@ -168,6 +173,56 @@ with different arguments. A denied `rm -rf build` does not authorise
 commands (`a && b`) are never overridable, because only the first segment would
 have been the one reviewed.
 
+Modelled on [Claude's advisor tool](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool).
+The native one is an Anthropic server tool (`advisor_20260301`) that a Lua plugin cannot attach, and it
+does not survive an OpenAI-protocol provider such as cliproxy, so this plugin does the same job client-side.
+
+- `/advisor` picks the model from the ones that may advise the current main model (Claude Code's pairing
+  table: the advisor must rank at or above it; non-Claude models pass with a note). `/advisor <spec>`,
+  `/advisor off`, `/advisor status`, `/advisor max <n>` (calls per turn, default 2), `/advisor budget
+  <tokens>|off` (advisor tokens per chat, default 1M). Saved in `<state>/advisor.json`.
+- When to call depends on the main model. Opus and Fable get a needs-based hint: only when its judgement
+  could change what the agent does (ambiguous or costly decisions, stuck, changing approach, before
+  declaring a long task done), never for routine work. Sonnet gets Anthropic's published coding block,
+  Haiku that plus its "advisor before the first write" rule, since both under-call without it. The hint
+  follows the model seen at the latest turn start; with goal mode installed it also asks for one consult
+  before `goal_complete` on a long goal.
+- One advisor session per chat, shown as an `advisor` task. The first call sends the transcript; later
+  calls send only the messages since the last one, so the session history stays a cached prefix and the
+  advisor remembers its earlier advice. After a compaction or rewind the same session gets a resync: the
+  agent's whole current view with a note that it changed. A new session starts when the session passes
+  ~150k tokens, a call fails, or the model changes. The executor's system prompt sits in the advisor's
+  system prompt, cached across resets. Under `maki -p`, ACP and SDK mode there are no background
+  sessions, so every call starts fresh.
+- Subagents get the tool on a maki with `ctx:messages` (fork branch `pr/ctx-messages`), which reads the
+  subagent's own transcript; until a call has shown that API exists, subagents see the tool as off. Their
+  calls start fresh each time, count `max` per task rather than per turn, and spend the chat's budget.
+- Token limits: tool results clipped to 4 KB, tool inputs to 2 KB, at most ~50k tokens sent per call
+  (keeping the task and the newest messages), guidance asked to stay under 100 words, advisor thinking
+  capped at medium. `/advisor status` shows tokens spent this chat and an upper bound at list price
+  (input counts cache reads at the full rate).
+- The `advisor` tool is always registered: the state file cannot be read at load time (a yielding read
+  there fails), so with no model set its description says it is off and the prompt hints are empty.
+  Changing the model applies from the next request and changes the tool description, which costs one
+  prompt-cache miss.
+- Failures, timeouts (240 s), a concurrent call, the per-turn cap and a spent budget come back as
+  `advisor unavailable (...)`, and the agent continues without advice. The tool annotation says whether a
+  call continued the session, resynced it or started a new one, and why.
+
+### Why not the native tool
+
+cliproxy does forward `advisor_20260301` on the Max subscription (checked against `/v1/messages`:
+streaming, the encrypted Opus 5.5 result and the round trip all work), so a native path is possible. It
+needs a fork patch to maki's Anthropic provider (attach the tool and beta header, resume on
+`pause_turn`, which maki currently maps to `end_turn`, count the advisor's `usage.iterations`, render the
+blocks) and moving cliproxy onto the `anthropic` protocol. In exchange it brings Anthropic's own advisor
+prompt and full-fidelity transcripts, with no extra round trip. It does not cut executor tokens (the
+server bills a second executor pass, just as a tool call does), its advice from Opus 5.5, Sonnet 5.5 and
+Fable is encrypted so it cannot be shown or capped, it re-reads the whole transcript on every call unless
+its own `caching` option is set, and it only works for Anthropic executors. The plugin stays the default.
+  call continued the session or started a new one, and why.
+- Main agent only for now: a subagent's tool cannot read its own transcript through the Lua API.
+
 ## Development
 
 ```bash
@@ -184,4 +239,5 @@ The pure modules have unit tests that run under the `luau` CLI, without a maki b
 ```bash
 nix run nixpkgs#luau -- tests/remote_spec.lua
 nix run nixpkgs#luau -- tests/plugins_spec.lua
+nix run nixpkgs#luau -- tests/advisor_spec.lua
 ```
