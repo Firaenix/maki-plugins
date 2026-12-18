@@ -512,6 +512,12 @@ function M.check_cmdline(cmdline, allow)
   if not allow[key] then
     return nil, "/" .. key .. " is not in remote_commands_allow"
   end
+  if key == "skills" then
+    local args = cmdline:sub(#name + 2):match("^%s*(.-)%s*$")
+    if args ~= "" and args ~= "list" then
+      return nil, "remote /skills is list-only"
+    end
+  end
   return key
 end
 

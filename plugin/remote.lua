@@ -394,8 +394,11 @@ local controller = Core.controller({
     )
   end or nil,
   skills = function(sessionId)
-    local read = maki.session.read({ session = sessionId })
-    return SkillsCore.list(read and read.cwd or nil)
+    local read, err = maki.session.read({ session = sessionId })
+    if not read or not read.cwd then
+      return nil, err or "missing session cwd"
+    end
+    return SkillsCore.list(read.cwd)
   end,
   plugins = collectPlugins,
 })

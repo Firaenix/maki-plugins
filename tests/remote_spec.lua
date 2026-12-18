@@ -928,6 +928,17 @@ case("cmdline checks: allowlisted, no bang, starts with /", function()
   refused("/btw " .. string.rep("x", Core.MAX_CMDLINE), "exceeds")
 end)
 
+case("remote skills stays list-only even with explicit grants", function()
+  local allow = Core.parse_allowlist("skills")
+  for _, text in ipairs({ "/skills", "/SKILLS list  " }) do
+    eq(Core.check_cmdline(text, allow), "skills")
+  end
+  local refused = { "/skills run x", "/Skills\trefresh", "/skills list\nrun x", "/skills info x", "/skills stats" }
+  for _, text in ipairs(refused) do
+    eq(Core.check_cmdline(text, allow), nil, text)
+  end
+end)
+
 case("the commands fallback lists allowlisted builtins plus web-native pickers", function()
   local list = Core.command_list(nil, Core.parse_allowlist("compact,goal,rv"))
   local names = {}
