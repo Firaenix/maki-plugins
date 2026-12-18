@@ -95,13 +95,25 @@ case("qualified duplicates have no ambiguous shortcut", function()
   eq(Core.shortcuts(skills, {}).foo, second)
 end)
 
-case("shortcuts reject hidden builtins, existing commands, unsafe names and unknown command lists", function()
+case("shortcuts reject builtins, reserved commands, existing commands and unsafe names", function()
   local skills = {}
-  for _, name in ipairs({ "foo", "skills", "yolo", "trust", "packdel", "packupdate", "bad!", "user:x", "help" }) do
+  for _, name in ipairs({
+    "foo",
+    "skills",
+    "yolo",
+    "trust",
+    "packdel",
+    "packupdate",
+    "bad!",
+    "user:x",
+    "help",
+    "reload",
+    "custom",
+  }) do
     skills[name] = { name = name }
   end
-  same(Core.shortcuts(skills, nil), {})
-  same(Core.shortcuts(skills, { { name = "/HELP" } }), { foo = skills.foo })
+  same(Core.shortcuts(skills, nil), { foo = skills.foo, custom = skills.custom })
+  same(Core.shortcuts(skills, { { name = "/CUSTOM" } }), { foo = skills.foo })
 end)
 
 case("explicit run waits for output and queues the exact arguments on the originating session", function()

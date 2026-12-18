@@ -180,14 +180,19 @@ local function command(opts, bound)
     local s = skills[id]
     if bound then
       local name = (bound.short or bound.name):lower()
-      local listed = maki.api.list_commands()
-      local matches = 0
-      for _, cmd in ipairs(listed or {}) do
-        if cmd.name:lower() == "/" .. name then
-          matches += 1
+      local listed = maki.api.list_commands and maki.api.list_commands() or nil
+      if listed then
+        local matches = 0
+        for _, cmd in ipairs(listed) do
+          if cmd.name:lower() == "/" .. name then
+            matches += 1
+          end
+        end
+        if matches ~= 1 then
+          return maki.notify("Shortcut changed; check /skills list and /reload.", "error")
         end
       end
-      if matches ~= 1 or Core.shortcuts(skills, {})[name] ~= s then
+      if Core.shortcuts(skills, nil)[name] ~= s then
         return maki.notify("Shortcut changed; check /skills list and /reload.", "error")
       end
     end
@@ -229,12 +234,12 @@ maki.api.register_command({
 
 local function register()
   local result = Core.discover()
-  if not result or not maki.api.list_commands then
+  if not result then
     return
   end
-  aliases = Core.shortcuts(result.skills, maki.api.list_commands())
+  aliases = Core.shortcuts(result.skills, maki.api.list_commands and maki.api.list_commands() or nil)
   for name, bound in pairs(aliases) do
-    maki.api.register_command({
+    pcall(maki.api.register_command, {
       name = "/" .. name,
       description = "Skill: " .. one_line(bound.description),
       nargs = "*",

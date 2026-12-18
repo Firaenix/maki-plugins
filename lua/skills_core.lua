@@ -153,13 +153,51 @@ function M.list(cwd)
   return out
 end
 
+local RESERVED = {
+  advisor = true,
+  automode = true,
+  btw = true,
+  cd = true,
+  compact = true,
+  context = true,
+  exit = true,
+  fast = true,
+  fork = true,
+  goal = true,
+  help = true,
+  login = true,
+  mcp = true,
+  memory = true,
+  model = true,
+  new = true,
+  packdel = true,
+  packupdate = true,
+  permissions = true,
+  plugins = true,
+  queue = true,
+  reload = true,
+  ["remote-control"] = true,
+  rename = true,
+  restart = true,
+  rv = true,
+  sessions = true,
+  skills = true,
+  tasks = true,
+  theme = true,
+  thinking = true,
+  trust = true,
+  usage = true,
+  workflow = true,
+  yolo = true,
+}
+
 function M.shortcuts(skills, commands)
   local aliases = {}
-  if not commands then
-    return aliases
+  local taken = {}
+  for name in pairs(RESERVED) do
+    taken[name] = true
   end
-  local taken = { skills = true, trust = true, yolo = true, packdel = true, packupdate = true }
-  for _, cmd in ipairs(commands) do
+  for _, cmd in ipairs(commands or {}) do
     taken[cmd.name:lower():gsub("^/", "")] = true
   end
   for _, s in pairs(skills) do
