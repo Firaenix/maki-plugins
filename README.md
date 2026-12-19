@@ -30,7 +30,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `plugin/rv.lua` | `/rv` | In-maki review UI over the [`rv`](https://github.com/Firaenix/rv) CLI: file tree, diff pane, anchored comments, reply/resolve/abandon. |
 | `plugin/skills.lua` | `/skills` | Lists every skill the bundled `skill` tool would discover, without asking the model. |
 | `plugin/status_bar.lua` | `/status-bar` | Responsive Nerd Font icon status bar built on `maki.ui.status_bar`: four width tiers (`full`, `medium`, `compact`, `minimal`), configurable presets (`icons`, `minimal`, `text`), separators, breakpoints, hidden segments, and cost precision via `plugins["maki-plugins"]`. Safety badges (`restricted`, `yolo`) stay visible in every tier. |
-| `plugin/titler.lua` | `TurnStart` hook | On a session's first turn, asks the weak tier for a 2-4 word topic and renames the session to it (`rex-pane-naming`), replacing maki's truncated-first-message title. Leaves resumed and `/rename`d sessions alone. Maki reports the title as OSC 7501 program status, so Rex sees it too. |
+| `plugin/titler.lua` | `/title`, `set_titles` tool | While a session still has maki's truncated-first-message title, its next turn asks the weak tier for a 2-4 word topic (`rex-pane-naming`). Inside Rex it reads the tab and every pane open there (agent program status, running command, directory) as context, labels the tab with the shared topic and each pane with what it runs. `/title` regenerates now, `/title <name>` sets it, and the agent can call `set_titles` for either. Hand-set labels on other panes are kept. |
 | `plugin/tool-alias.lua` | tool hook | Strips CLIProxyAPI's MCP alias decoration from tool names inside string payloads (`code_execution.code`, `batch.tool_calls[].tool`). |
 | `plugin/websearch.lua` | `websearch` tool | Replaces maki's builtin Exa-backed websearch with a self-hosted [SearXNG](https://docs.searxng.org/) instance (port of [g4bwy/maki-plugins](https://github.com/g4bwy/maki-plugins/tree/master/websearch)). Inert unless `SEARXNG_URL` is exported; send `SEARXNG_KEY` too when the URL points at an auth-guarded vhost (Caddy answers 401 without it). Where the plugin is active, instance errors fall through to the builtin's Exa MCP path, transparently. The host's init.lua must also set `plugins.websearch = { enabled = false }` and allowlist the instance in `net.allowed_private_hosts`. |
 | `lua/advisor_core.lua` | module | Limits, the advisor >= main pairing table, token budgets and `/advisor` parsing (pure, unit-tested). |
@@ -42,6 +42,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `lua/plugins_core.lua` | module | Plugin list for `/plugins` and the hub: API or fallback collection, `maki.log` parsing, picker rows (pure, unit-tested). |
 | `lua/skills_core.lua` | module | Skill discovery shared by `/skills` and the hub's `maki/skills`. |
 | `lua/package_options.lua` | module | The package's single `register_options` declaration (maki permits one per package), read by `remote` and `status_bar`. |
+| `lua/titler_core.lua` | module | Auto-title detection, reply parsing, pane labels and the naming prompt for `titler` (pure, unit-tested). |
 | `lua/status_bar_core.lua` | module | Responsive status bar presets, options normalization, and width tier builders (pure, unit-tested). |
 
 ## Requirements
