@@ -21,6 +21,14 @@ local function apply()
     maki.log.warn("status_bar: failed to apply layout: " .. tostring(err))
     return false, tostring(err)
   end
+  maki.log.info(
+    string.format(
+      "status_bar: applied %s layout, %d tiers, separator %q",
+      cfg.style,
+      layout and #layout.tiers or 0,
+      cfg.separator
+    )
+  )
   return true, cfg
 end
 
@@ -29,6 +37,7 @@ apply()
 maki.api.register_command({
   name = "/status-bar",
   description = "Switch or inspect the plugin status bar preset (icons | minimal | text)",
+  nargs = "?",
   handler = function(args)
     local arg = type(args) == "table" and (args.args or args[1] or "") or tostring(args or "")
     local style, err = Core.parse_style_arg(arg)
