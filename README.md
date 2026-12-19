@@ -40,6 +40,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `lua/model_select.lua` | module | Shared model catalog + picker used by `automode` and `context`. |
 | `lua/plugins_core.lua` | module | Plugin list for `/plugins` and the hub: API or fallback collection, `maki.log` parsing, picker rows (pure, unit-tested). |
 | `lua/skills_core.lua` | module | Skill discovery shared by `/skills` and the hub's `maki/skills`. |
+| `lua/package_options.lua` | module | The package's single `register_options` declaration (maki permits one per package), read by `remote` and `status_bar`. |
 | `lua/status_bar_core.lua` | module | Responsive status bar presets, options normalization, and width tier builders (pure, unit-tested). |
 
 ## Requirements

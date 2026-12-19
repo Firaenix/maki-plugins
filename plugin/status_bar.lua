@@ -1,60 +1,18 @@
 local Core = require("status_bar_core")
 
-local okOpts, rawOpts = pcall(maki.api.register_options, {
-  status_bar_style = {
-    default = Core.DEFAULT_STYLE,
-    desc = "Status bar preset: icons, minimal, or text (restores built-in bar).",
-  },
-  status_bar_separator = {
-    default = Core.DEFAULT_SEPARATOR,
-    desc = "Separator drawn between status bar items.",
-  },
-  status_bar_truncate_prefix = {
-    default = Core.DEFAULT_TRUNCATE_PREFIX,
-    desc = "Prefix shown when a flexible status bar item is truncated.",
-  },
-  status_bar_hide = {
-    default = "",
-    desc = "Comma-separated built-in segment kinds to omit from the plugin status bar.",
-  },
-  status_bar_full_width = {
-    default = Core.DEFAULT_FULL_WIDTH,
-    min = 0,
-    desc = "Minimum terminal width for the full status bar tier.",
-  },
-  status_bar_medium_width = {
-    default = Core.DEFAULT_MEDIUM_WIDTH,
-    min = 0,
-    desc = "Minimum terminal width for the medium status bar tier.",
-  },
-  status_bar_compact_width = {
-    default = Core.DEFAULT_COMPACT_WIDTH,
-    min = 0,
-    desc = "Minimum terminal width for the compact status bar tier.",
-  },
-  status_bar_cost_precision = {
-    default = Core.DEFAULT_COST_PRECISION,
-    min = 0,
-    desc = "Decimal places for cost figures (0 to 4).",
-  },
-  status_bar_strip_provider = {
-    default = true,
-    desc = "Strip provider prefix from the model identifier in the status bar.",
-  },
-})
-
-if not okOpts then
-  maki.log.warn("status_bar: register_options failed: " .. tostring(rawOpts))
-  rawOpts = {}
-end
-
 local currentOpts = {}
-for k, v in pairs(rawOpts) do
+for k, v in pairs(require("package_options").get()) do
   currentOpts[k] = v
 end
 
+local unavailable = false
+
 local function apply()
   if type(maki.ui.status_bar) ~= "function" then
+    if not unavailable then
+      unavailable = true
+      maki.log.warn("status_bar: maki.ui.status_bar is unavailable in this maki build")
+    end
     return false, "maki.ui.status_bar is unavailable in this maki build"
   end
   local layout, cfg = Core.build_layout(currentOpts)

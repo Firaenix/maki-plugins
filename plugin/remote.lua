@@ -40,18 +40,10 @@ local function log(level, msg)
   maki.log[level]("remote: " .. msg)
 end
 
--- Declared before the opt-in check so the option is accepted even when the
--- hub is off.
-local okOpts, opts = pcall(maki.api.register_options, {
-  remote_commands_allow = {
-    default = Core.DEFAULT_COMMANDS_ALLOW,
-    desc = "Comma-separated slash commands (no /) a maki-hub may list and run here.",
-  },
-})
-if not okOpts then
-  log("warn", "register_options failed: " .. tostring(opts))
-  opts = {}
-end
+-- Options for the whole package are declared in one place (maki permits a
+-- single register_options call per package); reading them here keeps the
+-- option accepted even when the hub is off.
+local opts = require("package_options").get()
 
 local url = (maki.uv.os_getenv("MAKI_HUB_URL") or ""):gsub("/+$", "")
 local token = maki.uv.os_getenv("MAKI_HUB_TOKEN")
