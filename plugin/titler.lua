@@ -17,6 +17,9 @@ local Core = require("titler_core")
 local REX_TIMEOUT_MS = 3000
 
 local titled = {}
+-- Forced runs per session, so an automatic run still waiting on its model
+-- drops its answer when /title or set_titles renamed meanwhile.
+local forced = {}
 -- Labels this plugin set, so it may replace them again: block/window id -> label.
 local ours = { panes = {}, tabs = {} }
 
@@ -62,9 +65,10 @@ local function root_status(records)
   return nil
 end
 
--- The tab {block} sits in and what each terminal pane in it is doing.
+-- The tab {block} sits in and what each terminal pane in it is doing. Every
+-- call names the session through {block}: the env's REX_BLOCK may be stale.
 local function tab_snapshot(block)
-  local info = rex_json({ "block", "inspect", block, "--json" })
+  local info = rex_json({ "block", "inspect", "-s", block, block, "--json" })
   local wid = info and info.block and info.block.window_id
   local wins = wid and rex_json({ "window", "ls", "-s", block, "--json" })
   local win
@@ -77,13 +81,16 @@ local function tab_snapshot(block)
     maki.log.warn("titler: no Rex tab for " .. block)
     return nil
   end
+  -- `window ls` leaves a tab's blocks out until a client has laid it out.
+  local listed = rex_json({ "block", "ls", "-s", block, "-w", wid, "--short=false", "--json" })
   local panes = {}
-  for _, b in ipairs(win.blocks or {}) do
-    if (b.flavor or ""):find("terminal", 1, true) then
+  for _, b in ipairs(listed and listed.blocks or {}) do
+    if b.window_id == wid and (b.flavor or ""):find("terminal", 1, true) then
       local id = b.block_id
-      local t = rex_json({ "block", "call", "-b", id, "title", "{}" })
-      local ps = rex_json({ "block", "call", "-b", id, "program_status", "{}" })
-      local pr = rex_json({ "block", "call", "-b", id, "process", "{}" })
+      local function call(method)
+        return rex_json({ "block", "call", "-s", block, "-b", id, method, "{}" })
+      end
+      local t, ps, pr = call("title"), call("program_status"), call("process")
       local fg = pr and pr.foreground or {}
       panes[#panes + 1] = {
         id = id,
@@ -126,7 +133,7 @@ local function label_rex(snap, tab, self_label, force)
     local label = pane.self and self_label or Core.pane_label(pane)
     local may = (force and pane.self) or Core.is_default_pane_label(pane.label, ours.panes[pane.id])
     if label and label ~= pane.label and may then
-      local _, err = rex({ "block", "rename", pane.id, label })
+      local _, err = rex({ "block", "rename", "-s", snap.block, pane.id, label })
       if err then
         maki.log.warn("titler: pane rename: " .. tostring(err))
       else
@@ -151,8 +158,14 @@ end
 -- Names session {sid} and, inside Rex, its tab and panes. {opts}: session, tab,
 -- pane (exact labels; the rest are generated), force (replace this maki's own
 -- pane and tab labels even when set by hand), fallback (first-message text when
--- the transcript has none yet). Returns a list of what changed, or nil, err.
+-- the transcript has none yet), auto (an automatic run, which a forced one
+-- started meanwhile supersedes). Returns a list of what changed, or nil, err.
 local function run(sid, opts)
+  titled[sid] = true
+  if opts.force then
+    forced[sid] = (forced[sid] or 0) + 1
+  end
+  local gen = forced[sid]
   local block = rex_block()
   local snap = block and tab_snapshot(block)
   local session, tab = opts.session, opts.tab
@@ -168,6 +181,9 @@ local function run(sid, opts)
       return nil, err
     end
     session, tab = session or named.session, tab or named.tab
+  end
+  if opts.auto and forced[sid] ~= gen then
+    return nil, "superseded by a forced rename"
   end
   tab = tab or session
   local done = {}
@@ -212,7 +228,7 @@ maki.api.create_autocmd("TurnStart", {
       if not title or not first or not Core.is_auto_title(title, first) then
         return
       end
-      local _, err = run(sid, { fallback = first })
+      local _, err = run(sid, { fallback = first, auto = true })
       if err then
         maki.log.warn("titler: " .. tostring(err))
       end
@@ -243,9 +259,10 @@ maki.api.register_tool({
   name = "set_titles",
   permission = "run",
   audiences = { "main" },
-  description = "Name this chat session and its Rex terminal tab and pane. Call when the task's topic "
-    .. "becomes clear or changes. Omitted fields are generated from the chat and the panes open in "
-    .. "the tab; pass one to set it exactly. Other idle panes in the tab are relabelled with what they run.",
+  description = "Rename this chat session and its Rex terminal tab and pane. They are named "
+    .. "automatically on the first turn: call this only when the user asks or the topic has changed "
+    .. "substantially. Omitted fields are generated from the chat and the tab's panes; pass one to set "
+    .. "it exactly. Other panes in the tab still carrying Rex's default label get what they run.",
   schema = {
     type = "object",
     properties = {
