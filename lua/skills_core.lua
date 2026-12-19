@@ -71,10 +71,41 @@ local function valid(state)
   return true
 end
 
-function M.merge(skills, home, state, agent, decode, now)
+function M.native_hub_enabled(mcp_toml)
+  if type(mcp_toml) ~= "string" then
+    return false
+  end
+  local in_mcphub = false
+  local enabled, skills, url = true, false, nil
+  for raw in mcp_toml:gmatch("[^\r\n]+") do
+    local line = raw:gsub("^%s+", ""):gsub("%s+$", "")
+    if line ~= "" and not line:match("^#") then
+      local header = line:match("^%[(.+)%]$")
+      if header then
+        in_mcphub = header:gsub("%s+", "") == "mcp.mcphub"
+      elseif in_mcphub then
+        local key, val = line:match("^([%w_%-]+)%s*=%s*(.+)$")
+        if key and val then
+          val = val:gsub("%s+#.*$", "")
+          local str = val:match('^"(.-)"$') or val:match("^'(.-)'$")
+          if key == "enabled" then
+            enabled = val ~= "false"
+          elseif key == "skills" then
+            skills = val == "true"
+          elseif key == "url" and str then
+            url = str
+          end
+        end
+      end
+    end
+  end
+  return enabled and skills and (url == nil or url == HUB_URL)
+end
+
+function M.merge(skills, home, state, agent, decode, now, native_hub)
   local root = home .. "/.agents/skills/"
   local published, active = {}, 0
-  if valid(state) and now >= state.fetched_at and now - state.fetched_at < 86400 then
+  if not native_hub and valid(state) and now >= state.fetched_at and now - state.fetched_at < 86400 then
     for _, row in ipairs(state.skills) do
       published[row.id] = row
     end
@@ -85,7 +116,7 @@ function M.merge(skills, home, state, agent, decode, now)
     if id:match("^hub%-[a-z0-9-]+$") and skill.location == root .. id .. "/SKILL.md"
       and skill.content:match("^%s*Discover the qualified `mcphub_get_skill`") then
       local row = published[id]
-      if not row or skill.description ~= row.description or skills[row.name]
+      if native_hub or not row or skill.description ~= row.description or skills[row.name]
         or not skill.content:find("`uri` set to `" .. row.uri .. "`", 1, true) then
         skills[id] = nil
       else
@@ -101,6 +132,25 @@ function M.merge(skills, home, state, agent, decode, now)
   return state, active
 end
 
+local function read_mcp_toml(home)
+  local dir
+  if maki.env and maki.env.config_dir then
+    local ok, d = pcall(maki.env.config_dir)
+    if ok and d then
+      dir = d
+    end
+  end
+  if not dir then
+    local xdg = maki.uv and maki.uv.os_getenv and maki.uv.os_getenv("XDG_CONFIG_HOME")
+    if xdg and xdg ~= "" then
+      dir = xdg .. "/maki"
+    elseif home and home ~= "" then
+      dir = home .. "/.config/maki"
+    end
+  end
+  return dir and maki.fs.read(dir .. "/mcp.toml") or nil
+end
+
 function M.setup()
   if not maki.api.set_slot then
     return
@@ -108,12 +158,13 @@ function M.setup()
   maki.api.set_slot("skill.catalogue", function(prev, skills, cwd, request)
     skills = prev(skills, cwd, request)
     local home = maki.uv.os_homedir()
-    local raw = home and maki.fs.read(home .. "/.local/state/skills-sync/catalogue.json")
+    local native_hub = M.native_hub_enabled(read_mcp_toml(home))
+    local raw = not native_hub and home and maki.fs.read(home .. "/.local/state/skills-sync/catalogue.json")
     local state, active = M.merge(skills, home or "", raw and maki.json.decode(raw),
-      maki.agent, maki.json.decode, maki.uv.gettimeofday())
+      maki.agent, maki.json.decode, maki.uv.gettimeofday(), native_hub)
     local result = requests[request]
     if result then
-      result.state, result.active, result.skills = state, active, {}
+      result.state, result.active, result.native_hub, result.skills = state, active, native_hub, {}
       for name, skill in pairs(skills) do
         result.skills[name] = {
           name = name, description = skill.description, path = skill.location, short = skill.short,

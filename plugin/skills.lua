@@ -169,11 +169,15 @@ local function command(opts, bound)
   end
   if op == "stats" and id == "" then
     line(string.format("%d skills: %d local/builtin, %d hub", count, count - result.active, result.active))
-    line("Hub: " .. age)
-    if state then
-      line(string.format("%d total, %d published, %d omitted, %d duplicates",
-        state.total, #state.skills, state.omitted, state.duplicates))
-      line(string.format("Cross-client estimate: %d/%d tokens", state.estimated_tokens, state.budget))
+    if result.native_hub then
+      line("Hub: native MCP skills active (mcphub skills = true); hub-* launchers skipped.")
+    else
+      line("Hub: " .. age)
+      if state then
+        line(string.format("%d total, %d published, %d omitted, %d duplicates",
+          state.total, #state.skills, state.omitted, state.duplicates))
+        line(string.format("Cross-client estimate: %d/%d tokens", state.estimated_tokens, state.budget))
+      end
     end
     line("Use /reload to rebuild shortcuts; new sessions see the updated catalogue.")
   elseif (op == "info" and args == "" or op == "run") and id ~= "" then

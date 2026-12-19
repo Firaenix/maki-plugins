@@ -155,4 +155,58 @@ case("explicit run waits for output and queues the exact arguments on the origin
   eq(sent, 1)
 end)
 
+case("native MCP skills mode drops managed hub launchers and preserves local skills", function()
+  local skills, state = fixture()
+  local localSkill = { name = "local-one", location = "/project/.maki/skills/local-one/SKILL.md", content = "body" }
+  skills["local-one"] = localSkill
+  local outState, active = Core.merge(skills, home, state, nil, nil, 13, true)
+  eq(outState, nil)
+  eq(active, 0)
+  same(skills, { ["local-one"] = localSkill })
+  same(Core.shortcuts(skills, nil), { ["local-one"] = localSkill })
+end)
+
+case("native_hub_enabled parses mcphub skills flag from mcp.toml", function()
+  eq(Core.native_hub_enabled(nil), false)
+  eq(Core.native_hub_enabled(""), false)
+  eq(Core.native_hub_enabled([[
+[mcp.mcphub]
+enabled = true
+skills = true
+url = "https://mcp.firaenix.tech/mcp/all"
+[mcp.mcphub.headers]
+]]), true)
+  eq(Core.native_hub_enabled([[
+[mcp.mcphub]
+skills = true
+url = "https://mcp.firaenix.tech/mcp/all"
+]]), true)
+  eq(Core.native_hub_enabled([[
+[mcp.mcphub]
+enabled = false
+skills = true
+url = "https://mcp.firaenix.tech/mcp/all"
+]]), false)
+  eq(Core.native_hub_enabled([[
+[mcp.mcphub]
+enabled = true
+skills = false
+url = "https://mcp.firaenix.tech/mcp/all"
+]]), false)
+  eq(Core.native_hub_enabled([[
+[mcp.mcphub]
+enabled = true
+skills = true
+url = "https://other.example/mcp"
+]]), false)
+  eq(Core.native_hub_enabled([[
+[mcp.other]
+enabled = true
+skills = true
+[mcp.mcphub]
+enabled = true
+url = "https://mcp.firaenix.tech/mcp/all"
+]]), false)
+end)
+
 th.report()
