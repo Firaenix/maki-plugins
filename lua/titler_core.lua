@@ -120,8 +120,20 @@ local function idle_dir(title)
   return title and title:match("^[^%s@]+@[^%s:]+:%s*(.+)$")
 end
 
+local SHELLS =
+  { zsh = true, bash = true, fish = true, sh = true, dash = true, nu = true, login = true }
+
+-- `sleep` from `/bin/sleep`, `zsh` from a login shell's `-zsh`.
+function M.program_name(process)
+  if not process or process == "" then
+    return nil
+  end
+  return ((process:match("([^/]+)$") or process):gsub("^%-", ""))
+end
+
 -- Label for one pane, from what Rex reports about it: an agent's program
--- status first, else the running command, else the idle shell's directory.
+-- status first, else the running command (the shell's title, then the
+-- foreground program), else the idle shell's directory.
 -- {pane} = { status = {app, title}?, title = string?, process = string?, cwd = string? }
 function M.pane_label(pane)
   local st = pane.status
@@ -136,6 +148,10 @@ function M.pane_label(pane)
   end
   if title:match("%S") then
     return clip(title, M.MAX_PANE_LABEL)
+  end
+  local prog = M.program_name(pane.process)
+  if prog and not SHELLS[prog] then
+    return clip(prog, M.MAX_PANE_LABEL)
   end
   if pane.cwd then
     return clip(pane.cwd:match("([^/]+)/?$") or pane.cwd, M.MAX_PANE_LABEL)
