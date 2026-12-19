@@ -29,6 +29,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `plugin/remote.lua` | none | Heartbeats this maki and its live sessions to a [maki-hub](https://github.com/Firaenix/maki-hub) every 5 s, so the hub dashboard shows the machine, mirrors each session's transcript and lets the hub prompt, answer prompts and cancel. Off unless `MAKI_HUB_URL` and `MAKI_HUB_TOKEN` are set; `MAKI_HUB_INTERVAL` tunes the beat. A refused token stops the loop instead of hammering. `/remote-control status\|toggle\|logs` inspects, pauses and shows its log. |
 | `plugin/rv.lua` | `/rv` | In-maki review UI over the [`rv`](https://github.com/Firaenix/rv) CLI: file tree, diff pane, anchored comments, reply/resolve/abandon. |
 | `plugin/skills.lua` | `/skills` | Lists every skill the bundled `skill` tool would discover, without asking the model. |
+| `plugin/status_bar.lua` | `/status-bar` | Responsive Nerd Font icon status bar built on `maki.ui.status_bar`: four width tiers (`full`, `medium`, `compact`, `minimal`), configurable presets (`icons`, `minimal`, `text`), separators, breakpoints, hidden segments, and cost precision via `plugins["maki-plugins"]`. Safety badges (`restricted`, `yolo`) stay visible in every tier. |
 | `plugin/tool-alias.lua` | tool hook | Strips CLIProxyAPI's MCP alias decoration from tool names inside string payloads (`code_execution.code`, `batch.tool_calls[].tool`). |
 | `plugin/websearch.lua` | `websearch` tool | Replaces maki's builtin Exa-backed websearch with a self-hosted [SearXNG](https://docs.searxng.org/) instance (port of [g4bwy/maki-plugins](https://github.com/g4bwy/maki-plugins/tree/master/websearch)). Inert unless `SEARXNG_URL` is exported; send `SEARXNG_KEY` too when the URL points at an auth-guarded vhost (Caddy answers 401 without it). Where the plugin is active, instance errors fall through to the builtin's Exa MCP path, transparently. The host's init.lua must also set `plugins.websearch = { enabled = false }` and allowlist the instance in `net.allowed_private_hosts`. |
 | `lua/advisor_core.lua` | module | Limits, the advisor >= main pairing table, token budgets and `/advisor` parsing (pure, unit-tested). |
@@ -39,6 +40,7 @@ remove with `/packdel maki-plugins` after dropping the `pack.add` entry.
 | `lua/model_select.lua` | module | Shared model catalog + picker used by `automode` and `context`. |
 | `lua/plugins_core.lua` | module | Plugin list for `/plugins` and the hub: API or fallback collection, `maki.log` parsing, picker rows (pure, unit-tested). |
 | `lua/skills_core.lua` | module | Skill discovery shared by `/skills` and the hub's `maki/skills`. |
+| `lua/status_bar_core.lua` | module | Responsive status bar presets, options normalization, and width tier builders (pure, unit-tested). |
 
 ## Requirements
 
@@ -240,4 +242,5 @@ The pure modules have unit tests that run under the `luau` CLI, without a maki b
 nix run nixpkgs#luau -- tests/remote_spec.lua
 nix run nixpkgs#luau -- tests/plugins_spec.lua
 nix run nixpkgs#luau -- tests/advisor_spec.lua
+nix run nixpkgs#luau -- tests/status_bar_spec.lua
 ```
